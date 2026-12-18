@@ -31,11 +31,15 @@ jobs:
 
     - name: Checkout history branch
       run: |
-        git config --global user.name "jstrieb/github-stats"
-        git config --global user.email "github-stats[bot]@jstrieb.github.io"
-        # Push generated files to the generated branch
-        git pull
-        git checkout generated || git checkout -b generated
+        git config --global user.name "github-actions[bot]"
+        git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        # An explicit refspec is required: actions/checkout restricts
+        # remote.origin.fetch to the triggering branch, so a plain
+        # `git fetch origin generated` only fills FETCH_HEAD and never
+        # creates refs/remotes/origin/generated.
+        git fetch --no-tags origin +refs/heads/generated:refs/remotes/origin/generated || true
+        # Reuse the real branch so its history is preserved across runs.
+        git checkout -B generated origin/generated 2>/dev/null || git checkout -b generated
 
     - name: Generate images
       run: |
@@ -52,10 +56,10 @@ jobs:
 
     - name: Commit to the repo
       run: |
-        git config --global user.name "github-actions[bot]"
-        git config --global user.email "41898282+github-actions[bot]@://github.com"
-        git checkout --orphan generated
-        git rm -rf . --quiet
-        git add generated/overview.svg generated/languages.svg
-        git commit -m 'Update generated files'
+        git add .
+        # Force the build to succeed, even if no files were changed
+        git commit -m 'Update generated files' || true
+        # --force is a safety net for the fallback path in "Checkout history
+        # branch": if `git fetch origin generated` fails, `generated` is created
+        # off `master` and would not be a fast-forward of origin/generated.
         git push --set-upstream origin generated --force
