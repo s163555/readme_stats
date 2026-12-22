@@ -52,7 +52,7 @@ jobs:
         # base_exclusions. Anything in the EXCLUDE_LANGS secret is appended.
         # (A trailing comma when the secret is empty is harmless: the parser
         # tokenises on commas and skips empty tokens.)
-        EXCLUDE_LANGS: "HTML,CSS,AMPL,Tcl,${{ secrets.EXCLUDE_LANGS }}"
+        EXCLUDE_LANGS: "HTML,CSS,AMPL,Tcl,JavaScript,Zig,CSS,${{ secrets.EXCLUDE_LANGS }}"
         # `normalized` averages each repository's own language *mix* instead of
         # summing raw bytes, so one huge repository (e.g. a LaTeX thesis)
         # cannot dominate the chart. Upstream's default is `bytes`, which for
