@@ -35,6 +35,27 @@ fn logFn(
 const embedded_overview_template = @embedFile("templates/overview.svg");
 const embedded_languages_template = @embedFile("templates/languages.svg");
 
+/// How language share is aggregated across repositories.
+///
+///   bytes      - Upstream behaviour: sum the raw bytes of each language
+///                across every repository. Simple, but a single large
+///                repository (e.g. a LaTeX thesis) dominates the whole chart,
+///                because prose is far more byte-dense per unit of engineering
+///                work than source code is.
+///   normalized - Each repository contributes its own language *proportions*
+///                with equal weight, so no single repository can dominate.
+///   weighted   - As `normalized`, but each repository is weighted by
+///                1 + sqrt(lines the user changed in it). Note that this
+///                depends on per-repository contribution data, which GitHub's
+///                stats/contributors endpoint does not always return; missing
+///                data degrades a repository to equal weight.
+const Metric = enum { bytes, normalized, weighted };
+
+/// Fixed-point scale factor, so that the fractional per-repository shares used
+/// by `normalized` and `weighted` can be accumulated in an integer map. Only
+/// the ratio between values is ever used, so the scale cancels out.
+const LANGUAGE_SCALE: f64 = 1_000_000;
+
 const Args = struct {
     access_token: ?[]const u8 = null,
     json_input_file: ?[]const u8 = null,
@@ -44,6 +65,7 @@ const Args = struct {
     verbose: bool = false,
     exclude_repos: ?[]const u8 = null,
     exclude_langs: ?[]const u8 = null,
+    language_metric: ?[]const u8 = null,
     exclude_private: bool = false,
     overview_output_file: ?[]const u8 = null,
     languages_output_file: ?[]const u8 = null,
@@ -214,6 +236,19 @@ pub fn main(init: std.process.Init) !void {
             null;
     defer if (exclude_langs) |exclude| allocator.free(exclude);
 
+    const metric: Metric = blk: {
+        const raw = args.language_metric orelse "bytes";
+        break :blk std.meta.stringToEnum(Metric, raw) orelse {
+            std.log.err(
+                "Unknown language metric '{s}' (expected one of: bytes, " ++
+                    "normalized, weighted)",
+                .{raw},
+            );
+            return error.InvalidLanguageMetric;
+        };
+    };
+    std.log.info("Aggregating languages by {s}", .{@tagName(metric)});
+
     var stats: Statistics = if (args.json_input_file) |path| stats: {
         const data = try readFile(allocator, io, path);
         defer allocator.free(data);
@@ -279,22 +314,60 @@ pub fn main(init: std.process.Init) !void {
         aggregate_stats.lines_changed += repository.lines_changed;
         aggregate_stats.views += repository.views;
         aggregate_stats.repos += 1;
-        if (repository.languages) |langs| for (langs) |language| {
-            if (glob.matchAny(exclude_langs orelse &.{}, language.name)) {
-                continue;
+        if (repository.languages) |langs| {
+            // Total bytes for this repository, computed *after* language
+            // exclusions so that excluded languages do not dilute the rest.
+            var repo_total: u64 = 0;
+            for (langs) |language| {
+                if (glob.matchAny(exclude_langs orelse &.{}, language.name)) {
+                    continue;
+                }
+                repo_total += language.size;
             }
-            if (language.color) |color| {
-                try aggregate_stats.language_colors.put(
-                    allocator,
-                    language.name,
-                    color,
-                );
+            // How much this repository counts towards the aggregate. Under
+            // `normalized` and `weighted` a repository contributes its own
+            // language *mix* rather than its raw byte count, which stops one
+            // enormous repository from swamping everything else.
+            const weight: f64 = switch (metric) {
+                .bytes, .normalized => 1.0,
+                .weighted => 1.0 + @sqrt(@as(
+                    f64,
+                    @floatFromInt(repository.lines_changed),
+                )),
+            };
+            for (langs) |language| {
+                if (glob.matchAny(exclude_langs orelse &.{}, language.name)) {
+                    continue;
+                }
+                if (language.color) |color| {
+                    try aggregate_stats.language_colors.put(
+                        allocator,
+                        language.name,
+                        color,
+                    );
+                }
+                const add: u64 = switch (metric) {
+                    .bytes => @as(u64, language.size),
+                    else => if (repo_total == 0)
+                        @as(u64, 0)
+                    else
+                        @intFromFloat(@round(
+                            LANGUAGE_SCALE * weight *
+                                (@as(f64, @floatFromInt(language.size)) /
+                                    @as(f64, @floatFromInt(repo_total))),
+                        )),
+                };
+                var total = aggregate_stats.languages.get(language.name) orelse 0;
+                total += add;
+                try aggregate_stats.languages.put(allocator, language.name, total);
             }
-            var total = aggregate_stats.languages.get(language.name) orelse 0;
-            total += language.size;
-            try aggregate_stats.languages.put(allocator, language.name, total);
-            aggregate_stats.languages_total += language.size;
-        };
+        }
+    }
+    // Recomputed from the accumulated values so that the rendered percentages
+    // always sum to 100%, whichever metric is in use.
+    aggregate_stats.languages_total = 0;
+    for (aggregate_stats.languages.values()) |value| {
+        aggregate_stats.languages_total += @intCast(value);
     }
     aggregate_stats.languages.sort(struct {
         values: @TypeOf(aggregate_stats.languages.values()),

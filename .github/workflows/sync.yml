@@ -1,13 +1,21 @@
 name: Sync with Upstream
+
 on:
   workflow_dispatch:
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash -euxo pipefail {0}
 
 jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           token: ${{ secrets.ACCESS_TOKEN }}
           fetch-depth: 0
@@ -16,7 +24,23 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote add upstream "https://github.com"
+          # Was "https://github.com", which is not a repository URL and made
+          # the following fetch fail.
+          git remote remove upstream 2>/dev/null || true
+          git remote add upstream https://github.com/jstrieb/github-stats.git
           git fetch upstream master
-          git merge upstream/master --allow-unrelated-histories -X theirs -m "Sync upstream updates"
-          git push origin master
+          # Deliberately NOT using `-X theirs`. This fork carries local
+          # customisations that a theirs-favouring merge would silently
+          # discard:
+          #   - .github/workflows/main.yml: the `generated`-branch fetch/push
+          #     logic and the LANGUAGE_METRIC / EXCLUDE_LANGS defaults
+          #   - src/main.zig: the `normalized` language metric
+          # Letting conflicts surface means a human resolves them instead of
+          # losing the fixes. A conflicted merge exits non-zero, so the push
+          # below is skipped and the branch is left in a conflicted state for
+          # inspection.
+          git merge upstream/master --allow-unrelated-histories -m "Sync upstream updates"
+          # Fully-qualified refspec on both sides: this repo also has a *tag*
+          # named `master`, so a bare `git push origin master` fails with
+          # "src refspec master matches more than one".
+          git push origin refs/heads/master:refs/heads/master
