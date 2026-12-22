@@ -55,9 +55,23 @@ const Repository = struct {
             ),
         );
         defer client.allocator.free(response.body);
-        if (response.status == .ok) {
-            self.lines_changed = 0;
-            const authors = std.json.parseFromSliceLeaky(
+        switch (response.status) {
+            .ok => {
+                self.lines_changed = 0;
+            },
+            .no_content => {
+                // 204 No Content: repo has no contributors yet or the token
+                // cannot access it. Treat as zero lines changed, not an error.
+                self.lines_changed = 0;
+                std.log.info(
+                    "Got 0 lines changed by {s} in {s} (no content)",
+                    .{ user, self.name },
+                );
+                return .ok;
+            },
+            else => |status| return status,
+        }
+        const authors = std.json.parseFromSliceLeaky(
                 []struct {
                     author: struct { login: []const u8 },
                     weeks: []struct {
@@ -88,17 +102,15 @@ const Repository = struct {
                 }
             }
             std.log.info(
-                "Got {d} line{s} changed by {s} in {s}",
-                .{
+                "Got {d} line{s} changed by {s} in {s}", .{
                     self.lines_changed,
                     if (self.lines_changed != 1) "s" else "",
                     user,
                     self.name,
                 },
             );
+            return response.status;
         }
-        return response.status;
-    }
 };
 
 const Language = struct {
@@ -817,7 +829,7 @@ fn getLinesChanged(
             // If we're hitting rate limits on this API, just clone the repo
             // locally to compute lines changed
             // https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api?apiVersion=2026-03-10#rate-limit-errors
-            .accepted, .forbidden, .too_many_requests => {
+            .accepted, .forbidden, .too_many_requests, .no_content => {
                 item.timestamp =
                     std.Io.Clock.real.now(io).toSeconds() + item.delay;
                 // Note: this actually works way better with a very short delay,
