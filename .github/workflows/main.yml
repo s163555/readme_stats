@@ -11,6 +11,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
 defaults:
   run:
     shell: bash -euxo pipefail {0}
@@ -29,47 +33,23 @@ jobs:
       run: |
         zig build
 
-    - name: Checkout history branch
-      run: |
-        git config --global user.name "github-actions[bot]"
-        git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-        # An explicit refspec is required: actions/checkout restricts
-        # remote.origin.fetch to the triggering branch, so a plain
-        # `git fetch origin generated` only fills FETCH_HEAD and never
-        # creates refs/remotes/origin/generated.
-        git fetch --no-tags origin +refs/heads/generated:refs/remotes/origin/generated || true
-        # Reuse the real branch so its history is preserved across runs.
-        git checkout -B generated origin/generated 2>/dev/null || git checkout -b generated
-
     - name: Generate images
       run: |
         ./zig-out/bin/github-stats
       env:
         ACCESS_TOKEN: ${{ secrets.ACCESS_TOKEN }}
         EXCLUDE_REPOS: ${{ secrets.EXCLUDE_REPOS }}
-        # Baseline markup/build-scaffolding languages that aren't really
-        # "work", matching the old Python generator's hard-coded
-        # base_exclusions. Anything in the EXCLUDE_LANGS secret is appended.
-        # (A trailing comma when the secret is empty is harmless: the parser
-        # tokenises on commas and skips empty tokens.)
-        EXCLUDE_LANGS: "HTML,CSS,AMPL,Tcl,JavaScript,TypeScript,Zig,CSS,AGS Script,${{ secrets.EXCLUDE_LANGS }}"
-        # `normalized` averages each repository's own language *mix* instead of
-        # summing raw bytes, so one huge repository (e.g. a LaTeX thesis)
-        # cannot dominate the chart. Upstream's default is `bytes`, which for
-        # this account produced "93% TeX". Other options: bytes, weighted.
-        LANGUAGE_METRIC: normalized
+        EXCLUDE_LANGS: ${{ secrets.EXCLUDE_LANGS }}
         EXCLUDE_PRIVATE: "false"
         SILENT: "true"
         # TODO: Remove this when they get their API working again
         # https://github.com/orgs/community/discussions/192970
         MAX_RETRIES: 5
 
-    - name: Commit to the repo
-      run: |
-        git add .
-        # Force the build to succeed, even if no files were changed
-        git commit -m 'Update generated files' || true
-        # --force is a safety net for the fallback path in "Checkout history
-        # branch": if `git fetch origin generated` fails, `generated` is created
-        # off `master` and would not be a fast-forward of origin/generated.
-        git push --set-upstream origin generated --force
+    - name: Deploy to GitHub Pages
+      uses: peaceiris/actions-gh-pages@v4
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_dir: ./generated
+        destination_dir: .
+        force_orphan: true

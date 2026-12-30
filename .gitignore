@@ -138,3 +138,6 @@ dmypy.json
 # Zig files
 .zig-cache
 zig-out
+
+# Generated stats images (deployed to GitHub Pages instead)
+generated/
