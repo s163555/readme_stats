@@ -41,7 +41,8 @@ jobs:
     - name: Generate images
       run: |
         ./zig-out/bin/github-stats
-        ls -la # Optional: confirms the exact output folder name in the CI log
+        mkdir -p public
+        cp ./*.svg public/
       env:
         ACCESS_TOKEN: ${{ secrets.ACCESS_TOKEN }}
         EXCLUDE_REPOS: ${{ secrets.EXCLUDE_REPOS }}
@@ -57,7 +58,7 @@ jobs:
     - name: Upload artifact
       uses: actions/upload-pages-artifact@v3
       with:
-        path: '.' # <-- Update this to match your Zig binary's output folder
+        path: './public'
 
     - name: Deploy to GitHub Pages
       id: deployment
