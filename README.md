@@ -5,13 +5,20 @@ https://github.community/t/support-theme-context-for-images-in-light-vs-dark-mod
 -->
 
 <div align="center">
-<a href="https://github.com/s163555/readme_stats">
-<img src="https://s163555.github.io/readme_stats/overview.svg#gh-dark-mode-only" />
-<img src="https://s163555.github.io/readme_stats/languages.svg#gh-dark-mode-only" />
-<img src="https://s163555.github.io/readme_stats/overview.svg#gh-light-mode-only" />
-<img src="https://s163555.github.io/readme_stats/languages.svg#gh-light-mode-only" />
-</a>
+  <a href="https://github.com/s163555/readme_stats">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://s163555.github.io/readme_stats/overview.svg">
+      <source media="(prefers-color-scheme: light)" srcset="https://s163555.github.io/readme_stats/overview.svg">
+      <img alt="GitHub Stats Overview" src="https://s163555.github.io/readme_stats/overview.svg">
+    </picture>
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://s163555.github.io/readme_stats/languages.svg">
+      <source media="(prefers-color-scheme: light)" srcset="https://s163555.github.io/readme_stats/languages.svg">
+      <img alt="GitHub Top Languages" src="https://s163555.github.io/readme_stats/languages.svg">
+    </picture>
+  </a>
 </div>
+
 
 Generate visualizations of GitHub user and repository statistics with GitHub
 Actions. Visualizations can include data from private repositories, and from
