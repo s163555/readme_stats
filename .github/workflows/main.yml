@@ -46,6 +46,7 @@ jobs:
         ACCESS_TOKEN: ${{ secrets.ACCESS_TOKEN }}
         EXCLUDE_REPOS: ${{ secrets.EXCLUDE_REPOS }}
         EXCLUDE_LANGS: "HTML,CSS,AMPL,Tcl,JavaScript,TypeScript,Zig,CSS,AGS Script,${{ secrets.EXCLUDE_LANGS }}"
+        LANGUAGE_METRIC: normalized
         EXCLUDE_PRIVATE: "false"
         SILENT: "true"
         MAX_RETRIES: 5
