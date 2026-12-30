@@ -9,7 +9,9 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
 
 concurrency:
   group: "pages"
@@ -22,6 +24,9 @@ defaults:
 jobs:
   build:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
     - uses: actions/checkout@v6
 
@@ -36,20 +41,23 @@ jobs:
     - name: Generate images
       run: |
         ./zig-out/bin/github-stats
+        ls -la # Optional: confirms the exact output folder name in the CI log
       env:
         ACCESS_TOKEN: ${{ secrets.ACCESS_TOKEN }}
         EXCLUDE_REPOS: ${{ secrets.EXCLUDE_REPOS }}
-        EXCLUDE_LANGS: ${{ secrets.EXCLUDE_LANGS }}
+        EXCLUDE_LANGS: "HTML,CSS,AMPL,Tcl,JavaScript,TypeScript,Zig,CSS,AGS Script,${{ secrets.EXCLUDE_LANGS }}"
         EXCLUDE_PRIVATE: "false"
         SILENT: "true"
-        # TODO: Remove this when they get their API working again
-        # https://github.com/orgs/community/discussions/192970
         MAX_RETRIES: 5
 
-    - name: Deploy to GitHub Pages
-      uses: peaceiris/actions-gh-pages@v4
+    - name: Setup Pages
+      uses: actions/configure-pages@v5
+
+    - name: Upload artifact
+      uses: actions/upload-pages-artifact@v3
       with:
-        github_token: ${{ secrets.GITHUB_TOKEN }}
-        publish_dir: ./generated
-        destination_dir: .
-        force_orphan: true
+        path: '.' # <-- Update this to match your Zig binary's output folder
+
+    - name: Deploy to GitHub Pages
+      id: deployment
+      uses: actions/deploy-pages@v4
