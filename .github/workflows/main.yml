@@ -1,12 +1,8 @@
 name: Generate Stats Images
 
 on:
-  push:
-    branches: 
-      - master
   schedule:
     - cron: "5 0 * * *"
-  workflow_dispatch:
 
 permissions:
   actions: write
@@ -43,7 +39,7 @@ jobs:
       run: |
         ./zig-out/bin/github-stats
         mkdir -p public
-        cp ./*.svg public/
+        cp overview.svg languages.svg public/
       env:
         ACCESS_TOKEN: ${{ secrets.ACCESS_TOKEN }}
         EXCLUDE_REPOS: ${{ secrets.EXCLUDE_REPOS }}
@@ -58,7 +54,7 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: |
         gh api --paginate repos/$GITHUB_REPOSITORY/actions/artifacts \
-          --jq '.artifacts[] | select(.name == "github-pages") | .id' |
+          --jq '.artifacts[] | select(.name | startswith("github-pages")) | .id' |
         while read -r artifact_id; do
           gh api --method DELETE repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id
         done
